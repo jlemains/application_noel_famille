@@ -413,7 +413,8 @@
 
                             <div class="space-y-2">
                                 <div v-for="item in myGroup.items" :key="item.id" 
-                                     class="p-3.5 rounded-2xl border border-slate-100 bg-nordic-bg/40 flex justify-between items-start gap-3">
+                                     class="p-3.5 rounded-2xl border border-slate-100 bg-nordic-bg/40">
+                                  <div class="flex justify-between items-start gap-3">
                                     <div class="flex items-center gap-3 flex-1 min-w-0">
                                         <div class="flex-1 min-w-0">
                                             <div class="font-semibold text-slate-800 text-sm flex items-center gap-2">
@@ -421,8 +422,6 @@
                                                 <a v-if="item.url" :href="formatUrl(item.url)" target="_blank" class="text-[10px] text-nordic-gold hover:underline">🔗 Lien</a>
                                             </div>
                                             <p v-if="item.notes" class="text-xs text-slate-500 break-words">💬 <template v-for="(part, i) in notesParts(item.notes)" :key="i"><a v-if="part.url" :href="part.url" target="_blank" class="text-nordic-gold hover:underline">🔗 {{ part.label }}</a><template v-else>{{ part.text }}</template></template></p>
-                                            <!-- Questions reçues (les notes entre lutins restent cachées sur sa propre liste) -->
-                                            <comment-thread :item="item" :ctx="threadCtx" :allow-add="false"></comment-thread>
                                         </div>
                                     </div>
 
@@ -437,6 +436,9 @@
                                             🗑️ Supprimer
                                         </button>
                                     </div>
+                                  </div>
+                                  <!-- Questions reçues, sur toute la largeur (les notes entre lutins restent cachées sur sa propre liste) -->
+                                  <comment-thread :item="item" :ctx="threadCtx" :allow-add="false"></comment-thread>
                                 </div>
                             </div>
                         </div>
@@ -569,21 +571,28 @@
 
     <!-- FIL DE COMMENTAIRES D'UN CADEAU (notes entre lutins + questions au destinataire) -->
     <script type="text/x-template" id="comment-thread-tpl">
-        <div class="pt-2 space-y-1.5">
+        <div v-if="comments.length || allowAdd" class="pt-2 space-y-1.5">
             <div v-for="c in comments" :key="c.id"
                  :class="c.kind === 'question' ? 'bg-sky-50 border-sky-100' : 'bg-amber-50/70 border-amber-100'"
                  class="text-xs rounded-xl border px-3 py-2 break-words">
                 <div class="flex justify-between items-start gap-2">
-                    <span class="text-slate-700">{{ c.kind === 'question' ? '❓' : '📝' }} <strong>{{ ctx.userName(c.author_id) }}</strong> : {{ c.body }}</span>
+                    <span class="text-slate-700">{{ c.kind === 'question' ? '❓' : '📝' }} <strong>{{ ctx.authorLabel(c, item) }}</strong> : {{ c.body }}</span>
                     <button v-if="c.author_id === ctx.me.id" @click="ctx.removeComment(c)" title="Supprimer mon commentaire"
                             class="shrink-0 text-slate-400 hover:text-nordic-burgundy px-1">✕</button>
                 </div>
-                <div v-if="c.answer" class="mt-1 pl-4 text-slate-700">↳ <strong>{{ ctx.userName(c.answered_by) }}</strong> : {{ c.answer }}</div>
-                <div v-else-if="c.kind === 'question' && ctx.canAnswer(item)" class="mt-1.5 flex gap-2">
-                    <input v-model="ctx.answerDrafts[c.id]" type="text" placeholder="Ta réponse..." @keyup.enter="ctx.sendAnswer(c)"
-                           class="flex-1 min-w-0 p-2 border border-sky-200 rounded-lg text-xs bg-white focus:outline-none focus:border-sky-400">
-                    <button @click="ctx.sendAnswer(c)" :disabled="!(ctx.answerDrafts[c.id] || '').trim()"
-                            class="shrink-0 bg-sky-700 hover:bg-sky-800 text-white px-3 rounded-lg font-bold disabled:opacity-40">Répondre</button>
+                <!-- Saisie (ou correction) de la réponse par le destinataire -->
+                <div v-if="c.kind === 'question' && ctx.canAnswer(item) && (!c.answer || (c.id in ctx.answerDrafts))" class="mt-1.5 space-y-1.5">
+                    <textarea v-model="ctx.answerDrafts[c.id]" rows="2" placeholder="Ta réponse..."
+                              class="w-full p-2 border border-sky-200 rounded-lg text-sm bg-white focus:outline-none focus:border-sky-400"></textarea>
+                    <div class="flex justify-end gap-2">
+                        <button v-if="c.answer" @click="ctx.cancelAnswerEdit(c)" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg font-semibold">Annuler</button>
+                        <button @click="ctx.sendAnswer(c)" :disabled="!(ctx.answerDrafts[c.id] || '').trim()"
+                                class="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg font-bold disabled:opacity-40">{{ c.answer ? 'Enregistrer' : 'Répondre' }}</button>
+                    </div>
+                </div>
+                <div v-else-if="c.answer" class="mt-1 pl-4 text-slate-700 flex justify-between items-start gap-2">
+                    <span>↳ <strong>{{ ctx.userName(c.answered_by) }}</strong> : {{ c.answer }}</span>
+                    <button v-if="ctx.canAnswer(item)" @click="ctx.editAnswer(c)" class="shrink-0 text-sky-700 hover:underline font-semibold">✏️ Modifier</button>
                 </div>
                 <div v-else-if="c.kind === 'question'" class="mt-0.5 pl-4 italic text-slate-400">En attente de réponse…</div>
             </div>
@@ -1167,6 +1176,14 @@
                         }
                     };
 
+                    // Le destinataire ne voit pas qui pose la question (sinon il devine qui lui offre le cadeau)
+                    const authorLabel = (comment, item) => comment.kind === 'question' && canAnswer(item)
+                        && comment.author_id !== currentUser.value.id ? '🎅 Un lutin' : userName(comment.author_id);
+
+                    // Corriger une réponse déjà envoyée
+                    const editAnswer = (comment) => { answerDrafts.value[comment.id] = comment.answer; };
+                    const cancelAnswerEdit = (comment) => { delete answerDrafts.value[comment.id]; };
+
                     const sendAnswer = async (comment) => {
                         const answer = (answerDrafts.value[comment.id] || '').trim();
                         if (!answer) return;
@@ -1208,7 +1225,8 @@
                     // Tout ce dont le fil de commentaires a besoin (les refs sont "déballées" par reactive)
                     const threadCtx = reactive({
                         me: currentUser, draft: commentDraft, answerDrafts,
-                        visibleComments, userName, recipientContact, canAnswer, draftHint,
+                        visibleComments, userName, authorLabel, recipientContact, canAnswer, draftHint,
+                        editAnswer, cancelAnswerEdit,
                         openDraft, closeDraft, sendComment, removeComment, sendAnswer
                     });
 
