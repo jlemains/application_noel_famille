@@ -179,6 +179,28 @@
                     </div>
                 </div>
 
+                <!-- NOTIFICATIONS : questions reçues sur ma liste -->
+                <div v-if="pendingQuestions.length && !questionsBannerHidden" class="no-print p-4 bg-sky-50 border border-sky-200 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div class="flex-1 text-sm text-sky-900">
+                        <strong>❓ {{ pendingQuestions.length }} question{{ pendingQuestions.length > 1 ? 's' : '' }} sur ta liste !</strong>
+                        <span class="block text-xs mt-0.5">Réponds-y (ou complète les précisions du cadeau) pour aider les lutins.</span>
+                    </div>
+                    <div class="flex gap-2 shrink-0">
+                        <button @click="questionsBannerHidden = true" class="bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold py-2 px-3 rounded-xl transition">Plus tard</button>
+                        <button @click="activeTab = 'mine'; questionsBannerHidden = true" class="bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold py-2 px-3 rounded-xl transition">Voir les questions</button>
+                    </div>
+                </div>
+
+                <!-- NOTIFICATIONS : réponses à mes questions -->
+                <div v-for="c in myNewAnswers" :key="c.id" class="no-print p-4 bg-emerald-50 border border-emerald-200 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div class="flex-1 text-sm text-emerald-900 break-words">
+                        <strong>💬 {{ userName(c.answered_by) }} a répondu à ta question</strong> sur « {{ itemTitle(c.item_id) }} »
+                        <span class="block text-xs mt-1">❓ {{ c.body }}</span>
+                        <span class="block text-xs font-semibold">↳ {{ c.answer }}</span>
+                    </div>
+                    <button @click="markAnswerSeen(c)" class="shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold py-2 px-3 rounded-xl transition">OK, j'ai vu</button>
+                </div>
+
                 <!-- ONGLETS NAVIGATION -->
                 <div class="no-print flex bg-white/60 p-1 rounded-2xl border border-nordic-gold/20 shadow-sm">
                     <button @click="activeTab = 'others'" 
@@ -191,10 +213,15 @@
                             class="flex-1 py-2 sm:py-3 px-1 text-center leading-tight rounded-xl transition text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2">
                         <span>📝</span> Ma liste & Enfants
                     </button>
-                    <button @click="activeTab = 'print'"
-                            :class="activeTab === 'print' ? 'bg-nordic-pine text-white shadow-sm font-semibold' : 'text-nordic-slate hover:text-nordic-pine font-medium'"
+                    <button @click="activeTab = 'reservations'"
+                            :class="activeTab === 'reservations' ? 'bg-nordic-pine text-white shadow-sm font-semibold' : 'text-nordic-slate hover:text-nordic-pine font-medium'"
                             class="flex-1 py-2 sm:py-3 px-1 text-center leading-tight rounded-xl transition text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2">
-                        <span>🖨️</span> Récap imprimable
+                        <span>🛍️</span> Mes réservations<template v-if="myReservations.length"> ({{ myReservations.length }})</template>
+                    </button>
+                    <button @click="activeTab = 'print'" title="Récap imprimable"
+                            :class="activeTab === 'print' ? 'bg-nordic-pine text-white shadow-sm font-semibold' : 'text-nordic-slate hover:text-nordic-pine font-medium'"
+                            class="shrink-0 py-2 sm:py-3 px-3 sm:px-4 text-center rounded-xl transition text-lg flex items-center justify-center">
+                        🖨️
                     </button>
                 </div>
 
@@ -268,6 +295,8 @@
                                                 🔒 Réservé par un lutin secret
                                             </span>
                                         </div>
+
+                                        <comment-thread :item="item" :ctx="threadCtx"></comment-thread>
                                     </div>
                                 </div>
 
@@ -288,6 +317,36 @@
                         </template>
                     </div>
                   </section>
+                </div>
+
+                <!-- TAB : MES RÉSERVATIONS (tout ce que j'ai pris pour les autres) -->
+                <div v-if="activeTab === 'reservations'" class="space-y-4">
+                    <div v-if="reservationGroups.length === 0" class="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 text-center text-slate-400 italic text-sm">
+                        Tu n'as encore rien réservé. Clique sur « 🎁 Je m'en charge ! » dans les listes de la famille ❄️
+                    </div>
+                    <div v-for="group in reservationGroups" :key="group.key" class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-lg text-nordic-pine mb-3 pb-2 border-b border-slate-100 flex items-center justify-between gap-2">
+                            <span>{{ group.isChild ? '👶' : '🎄' }} Pour {{ group.name }}</span>
+                            <span class="text-xs bg-emerald-50 text-emerald-800 font-medium px-2.5 py-1 rounded-full">{{ group.items.length }} cadeau(x)</span>
+                        </h3>
+                        <div class="space-y-2">
+                            <div v-for="item in group.items" :key="item.id"
+                                 class="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                                <div class="flex-1 min-w-0 space-y-1">
+                                    <div class="font-semibold text-slate-800 text-sm flex items-center gap-2 flex-wrap">
+                                        <span>{{ item.title }}</span>
+                                        <a v-if="item.url" :href="formatUrl(item.url)" target="_blank" class="text-[11px] bg-amber-50 hover:bg-amber-100 text-nordic-gold border border-nordic-gold/30 px-2 py-0.5 rounded-full font-medium transition">🔗 Voir le lien</a>
+                                    </div>
+                                    <p v-if="item.notes" class="text-xs text-slate-500 italic break-words">💬 <template v-for="(part, i) in notesParts(item.notes)" :key="i"><a v-if="part.url" :href="part.url" target="_blank" class="not-italic text-nordic-gold hover:underline">🔗 {{ part.label }}</a><template v-else>{{ part.text }}</template></template></p>
+                                    <comment-thread :item="item" :ctx="threadCtx"></comment-thread>
+                                </div>
+                                <button @click="releaseItem(item.id)" :disabled="loadingId === item.id"
+                                        class="w-full sm:w-auto shrink-0 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs px-3 py-2 rounded-xl font-semibold transition disabled:opacity-50">
+                                    {{ loadingId === item.id ? '...' : 'Annuler ma réservation' }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- TAB 2 : MA LISTE & ENFANTS (AJOUT ET GESTION) -->
@@ -354,14 +413,16 @@
 
                             <div class="space-y-2">
                                 <div v-for="item in myGroup.items" :key="item.id" 
-                                     class="p-3.5 rounded-2xl border border-slate-100 bg-nordic-bg/40 flex justify-between items-center gap-3">
-                                    <div class="flex items-center gap-3">
-                                        <div>
+                                     class="p-3.5 rounded-2xl border border-slate-100 bg-nordic-bg/40 flex justify-between items-start gap-3">
+                                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                                        <div class="flex-1 min-w-0">
                                             <div class="font-semibold text-slate-800 text-sm flex items-center gap-2">
                                                 <span>{{ item.title }}</span>
                                                 <a v-if="item.url" :href="formatUrl(item.url)" target="_blank" class="text-[10px] text-nordic-gold hover:underline">🔗 Lien</a>
                                             </div>
                                             <p v-if="item.notes" class="text-xs text-slate-500 break-words">💬 <template v-for="(part, i) in notesParts(item.notes)" :key="i"><a v-if="part.url" :href="part.url" target="_blank" class="text-nordic-gold hover:underline">🔗 {{ part.label }}</a><template v-else>{{ part.text }}</template></template></p>
+                                            <!-- Questions reçues (les notes entre lutins restent cachées sur sa propre liste) -->
+                                            <comment-thread :item="item" :ctx="threadCtx" :allow-add="false"></comment-thread>
                                         </div>
                                     </div>
 
@@ -467,7 +528,7 @@
                 
                 <!-- Message personnalisé si déjà réservé (SANS révéler l'acheteur) -->
                 <div v-if="itemToDelete.buyer_id" class="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 text-left font-medium">
-                    <strong>Attention, un lutin secret a déjà réservé ce cadeau !</strong> Si vous le supprimez, sa réservation sera perdue.
+                    <strong>Attention, un lutin secret a déjà réservé ce cadeau !</strong> Il l'a peut-être déjà acheté. Si vous le supprimez quand même, il sera prévenu à sa prochaine visite pour que vous vous organisiez.
                 </div>
                 <div v-else class="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-100">
                     Êtes-vous sûr de vouloir retirer <strong>"{{ itemToDelete.title }}"</strong> de la liste ?
@@ -484,12 +545,78 @@
             </div>
         </div>
 
+        <!-- POP-UP : un cadeau que j'avais pris a été supprimé de la liste -->
+        <div v-if="currentUser && deletedNotices.length" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
+            <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 text-center space-y-4">
+                <div class="text-4xl">😬</div>
+                <h3 class="text-lg font-bold text-slate-800">Attention !</h3>
+                <div class="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-sm text-amber-900 text-left">
+                    <strong>{{ recipientContact(deletedNotices[0]) }}</strong> a retiré
+                    <strong>« {{ deletedNotices[0].title }} »</strong>
+                    de la liste{{ deletedNotices[0].owner_child_id ? ' de ' + recipientName(deletedNotices[0]) : '' }}
+                    alors que tu l'avais déjà pris !
+                </div>
+                <p class="text-xs text-slate-600">💬 Vois directement avec {{ recipientContact(deletedNotices[0]) }} comment vous vous organisez.</p>
+                <p v-if="deletedNotices.length > 1" class="text-[11px] text-slate-400">({{ deletedNotices.length - 1 }} autre(s) cadeau(x) concerné(s) ensuite)</p>
+                <button @click="acknowledgeDeleted(deletedNotices[0])" :disabled="loadingId === deletedNotices[0].id"
+                        class="w-full bg-nordic-pine hover:bg-nordic-pineLight text-white py-3 rounded-xl font-bold text-sm shadow-md transition disabled:opacity-50">
+                    OK, j'ai vu
+                </button>
+            </div>
+        </div>
+
     </div>
+
+    <!-- FIL DE COMMENTAIRES D'UN CADEAU (notes entre lutins + questions au destinataire) -->
+    <script type="text/x-template" id="comment-thread-tpl">
+        <div class="pt-2 space-y-1.5">
+            <div v-for="c in comments" :key="c.id"
+                 :class="c.kind === 'question' ? 'bg-sky-50 border-sky-100' : 'bg-amber-50/70 border-amber-100'"
+                 class="text-xs rounded-xl border px-3 py-2 break-words">
+                <div class="flex justify-between items-start gap-2">
+                    <span class="text-slate-700">{{ c.kind === 'question' ? '❓' : '📝' }} <strong>{{ ctx.userName(c.author_id) }}</strong> : {{ c.body }}</span>
+                    <button v-if="c.author_id === ctx.me.id" @click="ctx.removeComment(c)" title="Supprimer mon commentaire"
+                            class="shrink-0 text-slate-400 hover:text-nordic-burgundy px-1">✕</button>
+                </div>
+                <div v-if="c.answer" class="mt-1 pl-4 text-slate-700">↳ <strong>{{ ctx.userName(c.answered_by) }}</strong> : {{ c.answer }}</div>
+                <div v-else-if="c.kind === 'question' && ctx.canAnswer(item)" class="mt-1.5 flex gap-2">
+                    <input v-model="ctx.answerDrafts[c.id]" type="text" placeholder="Ta réponse..." @keyup.enter="ctx.sendAnswer(c)"
+                           class="flex-1 min-w-0 p-2 border border-sky-200 rounded-lg text-xs bg-white focus:outline-none focus:border-sky-400">
+                    <button @click="ctx.sendAnswer(c)" :disabled="!(ctx.answerDrafts[c.id] || '').trim()"
+                            class="shrink-0 bg-sky-700 hover:bg-sky-800 text-white px-3 rounded-lg font-bold disabled:opacity-40">Répondre</button>
+                </div>
+                <div v-else-if="c.kind === 'question'" class="mt-0.5 pl-4 italic text-slate-400">En attente de réponse…</div>
+            </div>
+
+            <template v-if="allowAdd">
+                <div v-if="ctx.draft.itemId === item.id" class="space-y-2 bg-slate-50 rounded-xl p-3 border border-slate-200">
+                    <div class="flex flex-wrap gap-1.5 text-[11px]">
+                        <button @click="ctx.draft.kind = 'note'"
+                                :class="ctx.draft.kind === 'note' ? 'bg-amber-100 border-amber-300 text-amber-900 font-bold' : 'bg-white border-slate-200 text-slate-600'"
+                                class="border rounded-full px-2.5 py-1">📝 Note pour les lutins</button>
+                        <button @click="ctx.draft.kind = 'question'"
+                                :class="ctx.draft.kind === 'question' ? 'bg-sky-100 border-sky-300 text-sky-900 font-bold' : 'bg-white border-slate-200 text-slate-600'"
+                                class="border rounded-full px-2.5 py-1">❓ Question à {{ ctx.recipientContact(item) }}</button>
+                    </div>
+                    <p class="text-[11px] text-slate-500">{{ ctx.draftHint(item) }}</p>
+                    <textarea v-model="ctx.draft.body" rows="2"
+                              :placeholder="ctx.draft.kind === 'note' ? 'Ex : moi j\'ai pris le dinosaure et le panda' : 'Ex : quelle taille ?'"
+                              class="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:border-nordic-gold"></textarea>
+                    <div class="flex justify-end gap-2">
+                        <button @click="ctx.closeDraft()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs px-3 py-1.5 rounded-lg font-semibold">Annuler</button>
+                        <button @click="ctx.sendComment(item)" :disabled="!ctx.draft.body.trim() || ctx.draft.sending"
+                                class="bg-nordic-pine hover:bg-nordic-pineLight text-white text-xs px-3 py-1.5 rounded-lg font-bold disabled:opacity-40">Publier</button>
+                    </div>
+                </div>
+                <button v-else @click="ctx.openDraft(item)" class="text-[11px] text-nordic-pine hover:underline font-semibold">💬 Commenter / poser une question</button>
+            </template>
+        </div>
+    </script>
 
     <!-- CODE APPLICATION VUEJS & SUPABASE -->
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const { createApp, ref, computed, onMounted } = Vue;
+            const { createApp, ref, reactive, computed, onMounted } = Vue;
 
             // Configuration Supabase (clé publishable : conçue pour être exposée côté navigateur)
             const SUPABASE_URL = 'https://rzobwjmccavhkouhlcph.supabase.co';
@@ -503,7 +630,8 @@
                     const users = ref([]);
                     const children = ref([]);
                     const childParents = ref([]); // liens enfant <-> parents (table child_parents)
-                    const wishlist = ref([]);
+                    const wishlist = ref([]); // contient aussi les cadeaux supprimés en attente (deleted_at)
+                    const comments = ref([]); // table gift_comments
 
                     // Plusieurs familles partagent l'outil, chacune avec son lien (?famille=jouanneau).
                     // Une personne peut appartenir à plusieurs familles : sa liste et ses réservations sont les mêmes partout.
@@ -520,6 +648,9 @@
                     const loadingId = ref(null);
                     const itemToDelete = ref(null);
                     const itemToEdit = ref(null); // copie modifiable du cadeau en cours d'édition
+                    const commentDraft = ref({ itemId: null, kind: 'note', body: '', sending: false });
+                    const answerDrafts = ref({}); // réponse en cours de saisie, par question
+                    const questionsBannerHidden = ref(false);
 
                     // Données de secours / Démo si Supabase n'est pas encore connecté
                     const loadFallbackData = () => {
@@ -541,7 +672,16 @@
                         ];
                         wishlist.value = [
                             { id: 'w1', owner_user_id: 'u2', owner_child_id: null, title: 'Livre de cuisine Nordique', url: 'https://example.com', buyer_id: null, notes: 'Édition 2024' },
-                            { id: 'w2', owner_user_id: null, owner_child_id: 'c1', title: 'Circuit de Train en bois', url: '', buyer_id: 'u3', notes: 'Avec pont' }
+                            { id: 'w2', owner_user_id: null, owner_child_id: 'c1', title: 'Circuit de Train en bois', url: '', buyer_id: 'u3', notes: 'Avec pont' },
+                            { id: 'w3', owner_user_id: 'u2', owner_child_id: null, title: 'Écharpe en laine', url: '', buyer_id: 'u1', notes: null },
+                            { id: 'w4', owner_user_id: null, owner_child_id: 'c2', title: 'Stylos Legami', url: '', buyer_id: null, notes: 'Plein de modèles' },
+                            { id: 'w5', owner_user_id: 'u1', owner_child_id: null, title: 'Jogging 100% coton', url: '', buyer_id: null, notes: null },
+                            { id: 'w6', owner_user_id: 'u3', owner_child_id: null, title: 'Plaid', url: '', buyer_id: 'u1', notes: null, deleted_at: '2026-12-01T10:00:00Z' }
+                        ];
+                        comments.value = [
+                            { id: 'k1', item_id: 'w4', author_id: 'u3', kind: 'note', body: "Moi j'ai pris le dinosaure et le panda", answer: null },
+                            { id: 'k2', item_id: 'w5', author_id: 'u2', kind: 'question', body: 'Quelle taille ?', answer: null },
+                            { id: 'k3', item_id: 'w1', author_id: 'u1', kind: 'question', body: 'Version française ?', answer: 'Oui !', answered_by: 'u2', answer_seen: false }
                         ];
                     };
 
@@ -559,13 +699,14 @@
                     const fetchAllData = async () => {
                         if (!supabaseClient.value) return;
 
-                        const [uRes, cRes, cpRes, wRes, fRes, fmRes] = await Promise.all([
+                        const [uRes, cRes, cpRes, wRes, fRes, fmRes, kRes] = await Promise.all([
                             supabaseClient.value.from('users').select('*').order('name'),
                             supabaseClient.value.from('children').select('*').order('name'),
                             supabaseClient.value.from('child_parents').select('child_id, parent_id'),
                             supabaseClient.value.from('wishlist').select('*').order('created_at', { ascending: false }),
                             supabaseClient.value.from('families').select('*'),
-                            supabaseClient.value.from('family_members').select('family_id, user_id')
+                            supabaseClient.value.from('family_members').select('family_id, user_id'),
+                            supabaseClient.value.from('gift_comments').select('*').order('created_at')
                         ]);
                         const error = uRes.error || cRes.error || cpRes.error || wRes.error;
                         if (error) throw error;
@@ -577,6 +718,8 @@
                         // Tables des familles absentes (SQL pas encore lancé) : on affiche tout le monde, comme avant
                         families.value = (fRes.error || fmRes.error) ? [] : fRes.data;
                         familyMembers.value = (fRes.error || fmRes.error) ? [] : fmRes.data;
+                        // Table des commentaires absente (SQL pas encore lancé) : pas de commentaires
+                        comments.value = kRes.error ? [] : kRes.data;
                     };
 
                     // Initialisation du client Supabase
@@ -677,6 +820,13 @@
                         return children.value.filter(c => myChildIds.has(c.id));
                     });
 
+                    // Les cadeaux supprimés en attente (deleted_at) ne s'affichent plus nulle part
+                    const activeWishlist = computed(() => wishlist.value.filter(w => !w.deleted_at));
+
+                    // Tri : libres d'abord, puis ceux que j'ai pris, puis ceux pris par d'autres (en bas)
+                    const itemRank = (w) => !w.buyer_id ? 0 : w.buyer_id === currentUser.value.id ? 1 : 2;
+                    const sortItems = (items) => [...items].sort((a, b) => itemRank(a) - itemRank(b));
+
                     // Une section "Adultes" puis une section "Enfants", tout le monde au même niveau
                     // includeSelf : afficher aussi la propre liste de l'utilisateur connecté
                     const buildSections = (includeSelf) => {
@@ -692,7 +842,7 @@
                                 name: u.name,
                                 isChild: false,
                                 isMine: u.id === currentUser.value.id,
-                                items: wishlist.value.filter(w => w.owner_user_id === u.id)
+                                items: sortItems(activeWishlist.value.filter(w => w.owner_user_id === u.id))
                             }));
 
                         // Tous les enfants, y compris les siens, pour pouvoir réserver pour eux
@@ -701,7 +851,7 @@
                             key: 'child:' + c.id,
                             name: c.name,
                             isChild: true,
-                            items: wishlist.value.filter(w => w.owner_child_id === c.id)
+                            items: sortItems(activeWishlist.value.filter(w => w.owner_child_id === c.id))
                         }));
 
                         return [
@@ -749,7 +899,7 @@
                             {
                                 key: 'user:' + currentUser.value.id,
                                 title: 'Mes propres envies (' + currentUser.value.name + ')',
-                                items: wishlist.value.filter(w => w.owner_user_id === currentUser.value.id)
+                                items: activeWishlist.value.filter(w => w.owner_user_id === currentUser.value.id)
                             }
                         ];
 
@@ -757,7 +907,7 @@
                             list.push({
                                 key: 'child:' + c.id,
                                 title: 'Idées pour ' + c.name + ' 👶',
-                                items: wishlist.value.filter(w => w.owner_child_id === c.id)
+                                items: activeWishlist.value.filter(w => w.owner_child_id === c.id)
                             });
                         });
 
@@ -891,19 +1041,176 @@
                     const executeRemove = async () => {
                         if (!itemToDelete.value) return;
                         const targetId = itemToDelete.value.id;
+                        // Déjà réservé : suppression "douce", le cadeau reste en base jusqu'à ce que
+                        // la personne qui l'avait pris ait vu l'alerte
+                        const softDelete = !!itemToDelete.value.buyer_id;
                         loadingId.value = targetId;
                         itemToDelete.value = null;
 
                         if (isOnline()) {
-                            const { error } = await supabaseClient.value.from('wishlist').delete().eq('id', targetId);
+                            const query = supabaseClient.value.from('wishlist');
+                            const { error } = softDelete
+                                ? await query.update({ deleted_at: new Date().toISOString() }).eq('id', targetId)
+                                : await query.delete().eq('id', targetId);
                             reportError(error, 'supprimer le cadeau');
                             await fetchAllData();
+                        } else if (softDelete) {
+                            const found = wishlist.value.find(w => w.id === targetId);
+                            if (found) found.deleted_at = new Date().toISOString();
                         } else {
                             wishlist.value = wishlist.value.filter(w => w.id !== targetId);
                         }
 
                         loadingId.value = null;
                     };
+
+                    // ===== Cadeaux supprimés alors que je les avais pris =====
+                    const deletedNotices = computed(() => currentUser.value
+                        ? wishlist.value.filter(w => w.deleted_at && w.buyer_id === currentUser.value.id)
+                        : []);
+
+                    // "OK, j'ai vu" : le cadeau est alors effacé pour de bon
+                    const acknowledgeDeleted = async (item) => {
+                        loadingId.value = item.id;
+                        if (isOnline()) {
+                            const { error } = await supabaseClient.value.from('wishlist')
+                                .delete().eq('id', item.id).eq('buyer_id', currentUser.value.id);
+                            reportError(error, 'fermer cette alerte');
+                            await fetchAllData();
+                        } else {
+                            wishlist.value = wishlist.value.filter(w => w.id !== item.id);
+                        }
+                        loadingId.value = null;
+                    };
+
+                    // ===== Destinataire d'un cadeau =====
+                    const userName = (id) => (users.value.find(u => u.id === id) || {}).name || 'Quelqu\'un';
+                    const parentsOf = (childId) => childParents.value
+                        .filter(link => link.child_id === childId)
+                        .map(link => users.value.find(u => u.id === link.parent_id))
+                        .filter(Boolean);
+                    const recipientName = (item) => item.owner_child_id
+                        ? (children.value.find(c => c.id === item.owner_child_id) || {}).name || 'l\'enfant'
+                        : userName(item.owner_user_id);
+                    // À qui s'adresser : la personne elle-même, ou les parents pour un enfant
+                    const recipientContact = (item) => {
+                        if (!item.owner_child_id) return userName(item.owner_user_id);
+                        const names = parentsOf(item.owner_child_id).map(u => u.name);
+                        return names.length ? names.join(' ou ') : 'ses parents';
+                    };
+                    // Je suis le destinataire (ou un parent de l'enfant destinataire)
+                    const canAnswer = (item) => {
+                        if (!currentUser.value) return false;
+                        if (item.owner_user_id) return item.owner_user_id === currentUser.value.id;
+                        return parentsOf(item.owner_child_id).some(u => u.id === currentUser.value.id);
+                    };
+                    const itemTitle = (id) => (wishlist.value.find(w => w.id === id) || {}).title || 'un cadeau';
+
+                    // ===== Mes réservations =====
+                    const myReservations = computed(() => currentUser.value
+                        ? activeWishlist.value.filter(w => w.buyer_id === currentUser.value.id)
+                        : []);
+                    const reservationGroups = computed(() => {
+                        const groups = new Map();
+                        myReservations.value.forEach(item => {
+                            const key = item.owner_child_id ? 'child:' + item.owner_child_id : 'user:' + item.owner_user_id;
+                            if (!groups.has(key)) groups.set(key, { key, name: recipientName(item), isChild: !!item.owner_child_id, items: [] });
+                            groups.get(key).items.push(item);
+                        });
+                        return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+                    });
+
+                    // ===== Commentaires : notes entre lutins et questions au destinataire =====
+                    // Les notes sont cachées au destinataire adulte (surprise), visibles des parents d'un enfant
+                    const visibleComments = (item) => comments.value.filter(c => c.item_id === item.id
+                        && (c.kind === 'question' || item.owner_user_id !== currentUser.value.id));
+
+                    const draftHint = (item) => {
+                        if (commentDraft.value.kind === 'question') {
+                            return recipientContact(item) + ' la verra et pourra répondre ; tout le monde verra la réponse.';
+                        }
+                        return item.owner_child_id
+                            ? 'Visible par toute la famille, parents compris. Le cadeau reste libre pour les autres.'
+                            : recipientName(item) + ' ne la verra pas : la surprise est gardée 🤫. Le cadeau reste libre pour les autres.';
+                    };
+
+                    const openDraft = (item) => {
+                        commentDraft.value = { itemId: item.id, kind: 'note', body: '', sending: false };
+                    };
+                    const closeDraft = () => { commentDraft.value.itemId = null; };
+
+                    const sendComment = async (item) => {
+                        const draft = commentDraft.value;
+                        const body = draft.body.trim();
+                        if (!body || draft.sending) return;
+                        const payload = { item_id: item.id, author_id: currentUser.value.id, kind: draft.kind, body };
+                        draft.sending = true;
+                        if (isOnline()) {
+                            const { error } = await supabaseClient.value.from('gift_comments').insert([payload]);
+                            if (reportError(error, 'publier le commentaire')) { draft.sending = false; return; }
+                            await fetchAllData();
+                        } else {
+                            comments.value.push({ ...payload, id: 'k_' + Date.now(), answer: null });
+                        }
+                        closeDraft();
+                    };
+
+                    const removeComment = async (comment) => {
+                        if (!confirm('Supprimer ce commentaire ?')) return;
+                        if (isOnline()) {
+                            const { error } = await supabaseClient.value.from('gift_comments')
+                                .delete().eq('id', comment.id).eq('author_id', currentUser.value.id);
+                            reportError(error, 'supprimer le commentaire');
+                            await fetchAllData();
+                        } else {
+                            comments.value = comments.value.filter(c => c.id !== comment.id);
+                        }
+                    };
+
+                    const sendAnswer = async (comment) => {
+                        const answer = (answerDrafts.value[comment.id] || '').trim();
+                        if (!answer) return;
+                        const changes = { answer, answered_by: currentUser.value.id, answered_at: new Date().toISOString(), answer_seen: false };
+                        if (isOnline()) {
+                            const { error } = await supabaseClient.value.from('gift_comments').update(changes).eq('id', comment.id);
+                            if (reportError(error, 'envoyer la réponse')) return;
+                            await fetchAllData();
+                        } else {
+                            Object.assign(comment, changes);
+                        }
+                        delete answerDrafts.value[comment.id];
+                    };
+
+                    // Notifications : questions sans réponse sur mes listes (moi + mes enfants)…
+                    const pendingQuestions = computed(() => {
+                        if (!currentUser.value) return [];
+                        return comments.value.filter(c => {
+                            if (c.kind !== 'question' || c.answer || c.author_id === currentUser.value.id) return false;
+                            const item = activeWishlist.value.find(w => w.id === c.item_id);
+                            return item && canAnswer(item);
+                        });
+                    });
+                    // … et réponses à mes questions pas encore vues
+                    const myNewAnswers = computed(() => currentUser.value
+                        ? comments.value.filter(c => c.kind === 'question' && c.answer && !c.answer_seen
+                            && c.author_id === currentUser.value.id)
+                        : []);
+                    const markAnswerSeen = async (comment) => {
+                        if (isOnline()) {
+                            const { error } = await supabaseClient.value.from('gift_comments').update({ answer_seen: true }).eq('id', comment.id);
+                            reportError(error, 'fermer cette notification');
+                            await fetchAllData();
+                        } else {
+                            comment.answer_seen = true;
+                        }
+                    };
+
+                    // Tout ce dont le fil de commentaires a besoin (les refs sont "déballées" par reactive)
+                    const threadCtx = reactive({
+                        me: currentUser, draft: commentDraft, answerDrafts,
+                        visibleComments, userName, recipientContact, canAnswer, draftHint,
+                        openDraft, closeDraft, sendComment, removeComment, sendAnswer
+                    });
 
                     // Récapitulatif imprimable : toutes les listes (libres et réservées), en sections Adultes / Enfants
                     const printSections = computed(() => buildSections(true)
@@ -917,8 +1224,21 @@
                         myChildren, familySections, myOwnGroups, printSections,
                         isOpen, toggleGroup, allOpen, expandAll, collapseAll, freeCount,
                         login, logout, formatUrl, notesParts, addGift,
-                        takeItem, releaseItem, promptEdit, executeEdit, promptRemove, executeRemove
+                        takeItem, releaseItem, promptEdit, executeEdit, promptRemove, executeRemove,
+                        deletedNotices, acknowledgeDeleted, recipientName, recipientContact,
+                        myReservations, reservationGroups, threadCtx, userName, itemTitle,
+                        pendingQuestions, questionsBannerHidden, myNewAnswers, markAnswerSeen
                     };
+                }
+            }).component('comment-thread', {
+                template: '#comment-thread-tpl',
+                props: {
+                    item: { type: Object, required: true },
+                    ctx: { type: Object, required: true },
+                    allowAdd: { type: Boolean, default: true }
+                },
+                computed: {
+                    comments() { return this.ctx.visibleComments(this.item); }
                 }
             }).mount('#app');
         });
