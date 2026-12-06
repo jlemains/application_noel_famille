@@ -832,8 +832,9 @@
                     // Les cadeaux supprimés en attente (deleted_at) ne s'affichent plus nulle part
                     const activeWishlist = computed(() => wishlist.value.filter(w => !w.deleted_at));
 
-                    // Tri : libres d'abord, puis ceux que j'ai pris, puis ceux pris par d'autres (en bas)
-                    const itemRank = (w) => !w.buyer_id ? 0 : w.buyer_id === currentUser.value.id ? 1 : 2;
+                    // Tri : seuls les cadeaux pris par d'autres descendent en bas. Ceux que je prends
+                    // restent à leur place, pour ne pas les voir disparaître au moment du clic.
+                    const itemRank = (w) => w.buyer_id && w.buyer_id !== currentUser.value.id ? 1 : 0;
                     const sortItems = (items) => [...items].sort((a, b) => itemRank(a) - itemRank(b));
 
                     // Une section "Adultes" puis une section "Enfants", tout le monde au même niveau
